@@ -12,6 +12,7 @@ import {
   loadAISettings,
   loadFewShot,
   loadSentences,
+  loadSentencesFromCloud,
   saveAISettings,
   saveFewShot,
   saveSentences,
@@ -30,6 +31,7 @@ const MODES: { id: Mode; label: string; icon: typeof BookOpen }[] = [
 export default function App() {
   const [mode, setMode] = useState<Mode>('review');
   const [sentences, setSentences] = useState<Sentence[]>(() => loadSentences());
+  const [cloudLoaded, setCloudLoaded] = useState(false);
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Sentence | null>(null);
@@ -37,9 +39,21 @@ export default function App() {
   const [fewShot, setFewShot] = useState(() => loadFewShot());
   const [importError, setImportError] = useState<string | null>(null);
 
+  // Uygulama ilk açıldığında Supabase'den güncel cümleleri çek
   useEffect(() => {
+    loadSentencesFromCloud().then((cloudData) => {
+      if (cloudData) {
+        setSentences(cloudData);
+      }
+      setCloudLoaded(true);
+    });
+  }, []);
+
+  // Yalnızca bulut verisi kontrol edildikten sonra değişiklikleri kaydet
+  useEffect(() => {
+    if (!cloudLoaded) return;
     saveSentences(sentences);
-  }, [sentences]);
+  }, [sentences, cloudLoaded]);
 
   const handleSave = (s: Sentence) => {
     setSentences((prev) => {

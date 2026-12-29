@@ -1,9 +1,16 @@
+import { createClient } from '@supabase/supabase-js';
 import type { Sentence } from '@/types';
 import { SEED_SENTENCES } from '@/data/seed';
 
 const SENTENCES_KEY = 'yokdil-defter-sentences-v1';
 const API_SETTINGS_KEY = 'yokdil-defter-ai-settings-v1';
 const FEW_SHOT_KEY = 'yokdil-defter-few-shot-v1';
+
+// Supabase bağlantısı
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+const CLOUD_ROW_ID = 'main';
 
 export interface AISettings {
   provider: 'gemini' | 'openai';
@@ -23,8 +30,46 @@ export function loadSentences(): Sentence[] {
   }
 }
 
+export async function loadSentencesFromCloud(): Promise<Sentence[] | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('yokdil_data')
+      .select('content')
+      .eq('id', CLOUD_ROW_ID)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Supabase okuma hatası:', error.message);
+      return null;
+    }
+
+    if (data?.content && Array.isArray(data.content) && data.content.length > 0) {
+      localStorage.setItem(SENTENCES_KEY, JSON.stringify(data.content));
+      return data.content as Sentence[];
+    }
+    return null;
+  } catch (err) {
+    console.error('Supabase bağlantı hatası:', err);
+    return null;
+  }
+}
+
 export function saveSentences(sentences: Sentence[]): void {
   localStorage.setItem(SENTENCES_KEY, JSON.stringify(sentences));
+
+  if (supabase) {
+    void supabase
+      .from('yokdil_data')
+      .upsert({
+        id: CLOUD_ROW_ID,
+        content: sentences,
+        updated_at: new Date().toISOString(),
+      })
+      .then(({ error }) => {
+        if (error) console.error('Supabase kaydetme hatası:', error.message);
+      });
+  }
 }
 
 export function loadAISettings(): AISettings {
