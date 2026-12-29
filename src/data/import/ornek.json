@@ -1,0 +1,20 @@
+[
+  {
+    "id": "gun05-p1-001",
+    "dayGroup": "5. Gün Part 1",
+    "english": "Although the results were promising, the researchers avoided drawing firm conclusions.",
+    "turkish": "Sonuçlar umut verici olmasına rağmen araştırmacılar kesin sonuçlar çıkarmaktan kaçındı.",
+    "wordByWord": "-e rağmen sonuçlar idi umut verici, araştırmacılar kaçındı çıkarmaktan kesin sonuçlar",
+    "tokens": [
+      { "text": "Although", "role": "conjunction", "meaning": "-e rağmen", "synonyms": ["though", "even though"], "antonyms": [], "extra": "Tam cümle bağlar (SV)." },
+      { "text": "the results", "role": "subject", "meaning": "sonuçlar", "synonyms": ["findings"], "antonyms": [], "extra": "" },
+      { "text": "were promising", "role": "verb", "meaning": "umut vericiydi", "synonyms": [], "antonyms": [], "extra": "" },
+      { "text": "the researchers", "role": "subject", "meaning": "araştırmacılar", "synonyms": [], "antonyms": [], "extra": "" },
+      { "text": "avoided", "role": "verb", "meaning": "kaçındı", "synonyms": ["refrained from"], "antonyms": [], "extra": "avoid + Ving" },
+      { "text": "drawing", "role": "gerund", "meaning": "çıkarmak", "synonyms": [], "antonyms": [], "extra": "" },
+      { "text": "firm conclusions", "role": "object", "meaning": "kesin sonuçlar", "synonyms": [], "antonyms": ["tentative conclusions"], "extra": "" }
+    ],
+    "grammarNotes": ["although + SV, SV: -e rağmen", "avoid + Ving: -mekten kaçınmak"],
+    "tags": ["#gerund", "#baglac-although", "#5-gun"]
+  }
+]

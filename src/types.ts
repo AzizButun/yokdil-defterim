@@ -8,23 +8,33 @@ export type TokenRole =
   | 'preposition'
   | 'other';
 
+/** Cümlenin renklendirilen tek bir ögesi (kelime veya öbek). */
 export interface Token {
+  /** Cümlede geçtiği haliyle; ögeler cümledeki sırayla yazılır. */
   text: string;
   role: TokenRole;
+  /** Türkçe anlamı. */
   meaning: string;
   synonyms: string[];
   antonyms: string[];
+  /** Özel not / kural. */
   extra: string;
 }
 
+/** Uygulamadaki tam kayıt. Alanların ayrıntısı ve içe aktarma kuralları: VERI_SEMASI.md */
 export interface Sentence {
+  /** Benzersiz kimlik. */
   id: string;
+  /** Tekrar ekranındaki grup başlığı, örn. "4. Gün Part 2". */
   dayGroup: string;
   english: string;
   turkish: string;
+  /** Kelime altı çeviri; yoksa boş metin. */
   wordByWord: string;
   tokens: Token[];
+  /** Her eleman bir madde. */
   grammarNotes: string[];
+  /** '#' ile başlar, boşluk içermez, örn. "#baglac-when". */
   tags: string[];
 }
 
@@ -49,6 +59,7 @@ export const ROLES: TokenRole[] = [
   'object',
   'conjunction',
   'preposition',
+  'other',
 ];
 
 export const ROLE_STYLES: Record<TokenRole, string> = {

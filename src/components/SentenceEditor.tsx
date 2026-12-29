@@ -1,222 +1,189 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Save, Trash2, X } from 'lucide-react';
-import type { Sentence, Token, TokenRole } from '@/types';
+import type { Sentence, Token } from '@/types';
 import { BRUSH_DOT, ROLES, ROLE_LABELS } from '@/types';
+import { fingerprint, newId, normalizeSentence } from '@/services/sentences';
 
 interface SentenceEditorProps {
   initial: Sentence | null;
   onClose: () => void;
   onSave: (s: Sentence) => void;
-  onDelete?: (id: string) => void;
+  onDelete: (id: string) => void;
 }
 
-interface DraftToken {
-  text: string;
-  role: TokenRole;
-  meaning: string;
-  synonyms: string;
-  antonyms: string;
-  extra: string;
-}
+/** Listeler düzenlenirken virgüllü metin olarak tutulur. */
+type DraftToken = Omit<Token, 'synonyms' | 'antonyms'> & { synonyms: string; antonyms: string };
 
 const emptyToken: DraftToken = { text: '', role: 'subject', meaning: '', synonyms: '', antonyms: '', extra: '' };
 
-export default function SentenceEditor({ initial, onClose, onSave, onDelete }: SentenceEditorProps) {
-  const [dayGroup, setDayGroup] = useState(initial?.dayGroup ?? '');
-  const [english, setEnglish] = useState(initial?.english ?? '');
-  const [turkish, setTurkish] = useState(initial?.turkish ?? '');
-  const [wordByWord, setWordByWord] = useState(initial?.wordByWord ?? '');
-  const [grammarNotes, setGrammarNotes] = useState((initial?.grammarNotes ?? []).join('\n'));
-  const [tags, setTags] = useState((initial?.tags ?? []).join(' '));
-  const [tokens, setTokens] = useState<DraftToken[]>(
-    (initial?.tokens ?? []).map((t) => ({
-      text: t.text,
-      role: t.role,
-      meaning: t.meaning,
-      synonyms: t.synonyms.join(', '),
-      antonyms: t.antonyms.join(', '),
-      extra: t.extra,
-    }))
-  );
+const TOKEN_FIELDS = [
+  { key: 'meaning', label: 'Türkçe anlamı' },
+  { key: 'synonyms', label: 'Eş anlamlılar (virgülle ayır)' },
+  { key: 'antonyms', label: 'Zıt anlamlılar (virgülle ayır)' },
+  { key: 'extra', label: 'Özel not / kural' },
+] as const;
 
+export default function SentenceEditor({ initial, onClose, onSave, onDelete }: SentenceEditorProps) {
+  const [id] = useState(() => initial?.id ?? newId());
+  const [form, setForm] = useState({
+    dayGroup: initial?.dayGroup ?? '',
+    tags: (initial?.tags ?? []).join(' '),
+    english: initial?.english ?? '',
+    turkish: initial?.turkish ?? '',
+    wordByWord: initial?.wordByWord ?? '',
+    grammarNotes: (initial?.grammarNotes ?? []).join('\n'),
+  });
+  const [tokens, setTokens] = useState<DraftToken[]>(() =>
+    (initial?.tokens ?? []).map((t) => ({ ...t, synonyms: t.synonyms.join(', '), antonyms: t.antonyms.join(', ') }))
+  );
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const bind = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value })),
+  });
   const updateToken = (i: number, patch: Partial<DraftToken>) =>
     setTokens((ts) => ts.map((t, idx) => (idx === i ? { ...t, ...patch } : t)));
 
-  const handleSave = () => {
-    if (!english.trim() || !turkish.trim()) return;
-    const cleaned: Token[] = tokens
-      .filter((t) => t.text.trim())
-      .map((t) => ({
-        text: t.text.trim(),
-        role: t.role,
-        meaning: t.meaning.trim(),
-        synonyms: t.synonyms.split(',').map((s) => s.trim()).filter(Boolean),
-        antonyms: t.antonyms.split(',').map((s) => s.trim()).filter(Boolean),
-        extra: t.extra.trim(),
-      }));
-    onSave({
-      id: initial?.id ?? `s-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      dayGroup: dayGroup.trim() || 'Diğer',
-      english: english.trim(),
-      turkish: turkish.trim(),
-      wordByWord: wordByWord.trim(),
-      tokens: cleaned,
-      grammarNotes: grammarNotes.split('\n').map((n) => n.trim()).filter(Boolean),
-      tags: tags.split(/\s+/).map((t) => (t.startsWith('#') ? t : `#${t}`)).filter((t) => t !== '#'),
-    });
+  /** İngilizce veya Türkçe boşsa null. */
+  const result = normalizeSentence({ id, ...form, tokens });
+
+  const requestClose = () => {
+    const dirty = initial
+      ? !result || fingerprint(result) !== fingerprint(initial)
+      : tokens.length > 0 || Object.values(form).some((v) => v.trim());
+    if (!dirty || window.confirm('Kaydedilmemiş değişiklikler silinsin mi?')) onClose();
   };
 
+  // Arkadaki sayfa kaymasın.
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && requestClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
-      <div className="my-8 w-full max-w-2xl rounded-2xl border border-slate-600 bg-slate-900 p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-100">{initial ? 'Cümleyi Düzenle' : 'Yeni Cümle Ekle'}</h2>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-950/80 sm:items-center sm:p-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="editor-title"
+        className="flex w-full max-w-2xl flex-col bg-slate-900 shadow-2xl sm:max-h-full sm:rounded-2xl sm:border sm:border-slate-600"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-700 px-4 py-2.5 sm:px-5">
+          <h2 id="editor-title" className="text-lg font-bold">{initial ? 'Cümleyi Düzenle' : 'Yeni Cümle'}</h2>
+          <button type="button" onClick={requestClose} aria-label="Kapat" className="-mr-2 rounded-lg p-2.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200">
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              value={dayGroup}
-              onChange={(e) => setDayGroup(e.target.value)}
-              placeholder="Gün / Grup (örn: 4. Gün Part 2)"
-              className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-            />
-            <input
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-              placeholder="#etiketler boşlukla ayrılır"
-              className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-            />
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+          <label className="block">
+            <span className="field-label">İngilizce cümle (zorunlu)</span>
+            <textarea {...bind('english')} rows={2} className="field" />
+          </label>
+          <label className="block">
+            <span className="field-label">Türkçe çeviri (zorunlu)</span>
+            <textarea {...bind('turkish')} rows={2} className="field" />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block min-w-0">
+              <span className="field-label">Gün / grup</span>
+              <input {...bind('dayGroup')} placeholder="4. Gün Part 2" className="field" />
+            </label>
+            <label className="block min-w-0">
+              <span className="field-label">Etiketler (boşlukla ayır)</span>
+              <input {...bind('tags')} placeholder="#gerund #4-gun" autoCapitalize="none" className="field" />
+            </label>
           </div>
-          <textarea
-            value={english}
-            onChange={(e) => setEnglish(e.target.value)}
-            rows={2}
-            placeholder="İngilizce cümle"
-            className="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-          />
-          <textarea
-            value={turkish}
-            onChange={(e) => setTurkish(e.target.value)}
-            rows={2}
-            placeholder="Türkçe çeviri"
-            className="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-          />
-          <input
-            value={wordByWord}
-            onChange={(e) => setWordByWord(e.target.value)}
-            placeholder="Kelime altı çeviri (opsiyonel)"
-            className="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-          />
-          <textarea
-            value={grammarNotes}
-            onChange={(e) => setGrammarNotes(e.target.value)}
-            rows={3}
-            placeholder="Gramer notları (her satır bir madde, * ile başlayınca yıldızlı görünür)"
-            className="w-full rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-          />
+          <label className="block">
+            <span className="field-label">Kelime altı çeviri</span>
+            <input {...bind('wordByWord')} className="field" />
+          </label>
+          <label className="block">
+            <span className="field-label">Gramer notları (her satır bir madde)</span>
+            <textarea {...bind('grammarNotes')} rows={3} className="field" />
+          </label>
 
-          <div className="rounded-xl border border-slate-700 bg-slate-800/50 p-3">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ögeler (Tokens)</span>
-              <button
-                type="button"
-                onClick={() => setTokens((ts) => [...ts, { ...emptyToken }])}
-                className="flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-500"
-              >
-                <Plus className="h-3 w-3" /> Öge Ekle
-              </button>
+          <div className="space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-200">Ögeler</h3>
+              <p className="text-xs leading-relaxed text-slate-400">Kelime veya öbekleri cümledeki sırayla ve aynı yazımla ekle.</p>
             </div>
-            <div className="space-y-2">
-              {tokens.map((t, i) => (
-                <div key={i} className="space-y-1.5 rounded-lg border border-slate-700 bg-slate-900/60 p-2.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <input
-                      value={t.text}
-                      onChange={(e) => updateToken(i, { text: e.target.value })}
-                      placeholder="kelime / öbek"
-                      className="w-36 rounded-lg border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-                    />
-                    <div className="flex flex-wrap gap-1">
-                      {ROLES.map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => updateToken(i, { role: r })}
-                          className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] ${
-                            t.role === r ? 'border-slate-300 bg-slate-700 text-white' : 'border-slate-600 text-slate-400 hover:border-slate-400'
-                          }`}
-                        >
-                          <span className={`h-2 w-2 rounded-full ${BRUSH_DOT[r]}`} />
-                          {ROLE_LABELS[r]}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setTokens((ts) => ts.filter((_, idx) => idx !== i))}
-                      className="ml-auto rounded-lg p-1.5 text-red-400 hover:bg-red-500/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+            {tokens.map((t, i) => (
+              <div key={i} className="space-y-2.5 rounded-xl border border-slate-700 bg-slate-800/50 p-3">
+                <div className="flex items-center gap-2">
                   <input
-                    value={t.meaning}
-                    onChange={(e) => updateToken(i, { meaning: e.target.value })}
-                    placeholder="Türkçe anlamı"
-                    className="w-full rounded-lg border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
+                    value={t.text}
+                    onChange={(e) => updateToken(i, { text: e.target.value })}
+                    aria-label={`${i + 1}. öge`}
+                    placeholder="Kelime / öbek"
+                    autoCapitalize="none"
+                    className="field font-medium"
                   />
-                  <div className="grid gap-1.5 sm:grid-cols-3">
-                    <input
-                      value={t.synonyms}
-                      onChange={(e) => updateToken(i, { synonyms: e.target.value })}
-                      placeholder="eş anlamlılar (virgülle)"
-                      className="rounded-lg border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-                    />
-                    <input
-                      value={t.antonyms}
-                      onChange={(e) => updateToken(i, { antonyms: e.target.value })}
-                      placeholder="zıt anlamlılar"
-                      className="rounded-lg border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-                    />
-                    <input
-                      value={t.extra}
-                      onChange={(e) => updateToken(i, { extra: e.target.value })}
-                      placeholder="özel not / kural"
-                      className="rounded-lg border border-slate-600 bg-slate-800 px-2 py-1 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-                    />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTokens((ts) => ts.filter((_, idx) => idx !== i))}
+                    aria-label={`${i + 1}. ögeyi sil`}
+                    className="shrink-0 rounded-lg p-2.5 text-red-300 hover:bg-red-500/10"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-              ))}
-            </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ROLES.map((r) => (
+                    <button key={r} type="button" onClick={() => updateToken(i, { role: r })} aria-pressed={t.role === r} className={`chip ${t.role === r ? 'chip-on' : 'chip-off'}`}>
+                      <span className={`h-2.5 w-2.5 rounded-full ${BRUSH_DOT[r]}`} />
+                      {ROLE_LABELS[r]}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {TOKEN_FIELDS.map(({ key, label }) => (
+                    <input
+                      key={key}
+                      value={t[key]}
+                      onChange={(e) => updateToken(i, { [key]: e.target.value })}
+                      aria-label={label}
+                      placeholder={label}
+                      className="field"
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+            <button type="button" onClick={() => setTokens((ts) => [...ts, { ...emptyToken }])} className="btn-ghost w-full">
+              <Plus className="h-4 w-4" /> Öge Ekle
+            </button>
           </div>
         </div>
 
-        <div className="mt-4 flex justify-between gap-2">
-          {initial && onDelete ? (
+        <div className="flex shrink-0 items-center gap-2 border-t border-slate-700 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-5">
+          {initial && (
             <button
               type="button"
-              onClick={() => onDelete(initial.id)}
-              className="flex items-center gap-1.5 rounded-xl border border-red-500/50 px-3.5 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10"
+              onClick={() => (confirmDelete ? onDelete(initial.id) : setConfirmDelete(true))}
+              onBlur={() => setConfirmDelete(false)}
+              className="btn-danger"
             >
-              <Trash2 className="h-4 w-4" /> Sil
+              <Trash2 className="h-4 w-4" /> {confirmDelete ? 'Silmeyi onayla' : 'Sil'}
             </button>
-          ) : (
-            <span />
           )}
-          <div className="flex gap-2">
-            <button type="button" onClick={onClose} className="rounded-xl border border-slate-600 px-3.5 py-2 text-sm text-slate-300 hover:border-slate-400">
-              İptal
-            </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!english.trim() || !turkish.trim()}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
-            >
+          <div className="ml-auto flex gap-2">
+            {!confirmDelete && (
+              <button type="button" onClick={requestClose} className="btn-ghost">
+                İptal
+              </button>
+            )}
+            <button type="button" onClick={() => result && onSave(result)} disabled={!result} className="btn-primary">
               <Save className="h-4 w-4" /> Kaydet
             </button>
           </div>

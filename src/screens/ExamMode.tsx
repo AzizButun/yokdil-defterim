@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { AlertCircle, Bot, Check, Key, RefreshCw, Settings2, X } from 'lucide-react';
+import { AlertCircle, Bot, Check, RefreshCw, Settings2, X } from 'lucide-react';
 import type { Sentence } from '@/types';
-import { MOCK_QUESTIONS, generateQuestions } from '@/services/examService';
+import { DEFAULT_MODELS, MOCK_QUESTIONS, generateQuestions } from '@/services/examService';
 import type { ExamQuestion } from '@/services/examService';
 import type { AISettings } from '@/services/storage';
 
@@ -50,9 +50,6 @@ export default function ExamMode({ sentences, settings, onSaveSettings, fewShot,
       setPicked(qs.map(() => null));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Soru üretilemedi');
-      setQuestions(MOCK_QUESTIONS);
-      setSource('mock');
-      setPicked(MOCK_QUESTIONS.map(() => null));
     } finally {
       setLoading(false);
     }
@@ -60,83 +57,90 @@ export default function ExamMode({ sentences, settings, onSaveSettings, fewShot,
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-sm text-slate-400">
           <Bot className="h-4 w-4 text-sky-400" />
           <span>
-            {source === 'ai' ? 'AI ile üretildi' : 'Örnek (mock) sorular'} · {answered}/{questions.length} cevaplandı
-            {answered > 0 && ` · ${correct} doğru`}
+            {source === 'ai' ? 'AI soruları' : 'Örnek sorular'}: {answered}/{questions.length} cevaplandı
+            {answered > 0 && `, ${correct} doğru`}
           </span>
         </div>
         <div className="flex gap-2">
           <button
             type="button"
             onClick={() => setShowPanel((s) => !s)}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500"
+            aria-expanded={showPanel}
+            className="btn-ghost"
           >
-            <Settings2 className="h-3.5 w-3.5" /> Ayarlar & Few-Shot
+            <Settings2 className="h-4 w-4" /> AI Ayarları
           </button>
           <button
             type="button"
             onClick={regenerate}
-            disabled={loading}
-            className="flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-sky-500 disabled:opacity-50"
+            disabled={loading || sentences.length === 0}
+            className="btn-primary"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Soru Üret
           </button>
         </div>
       </div>
 
       {showPanel && (
-        <div className="space-y-3 rounded-2xl border border-slate-700 bg-slate-800/70 p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Key className="h-4 w-4 text-amber-400" />
-            <select
-              value={draftProvider}
-              onChange={(e) => setDraftProvider(e.target.value as AISettings['provider'])}
-              className="rounded-lg border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-slate-200"
-            >
-              <option value="gemini">Gemini</option>
-              <option value="openai">OpenAI</option>
-            </select>
-            <input
-              value={draftKey}
-              onChange={(e) => setDraftKey(e.target.value)}
-              placeholder="API anahtarını girin (tarayıcınızda saklanır)"
-              type="password"
-              className="min-w-52 flex-1 rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-            />
-            <input
-              value={draftModel}
-              onChange={(e) => setDraftModel(e.target.value)}
-              placeholder={draftProvider === 'gemini' ? 'gemini-2.0-flash' : 'gpt-4o-mini'}
-              className="w-40 rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-            />
+        <div className="card space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block min-w-0">
+              <span className="field-label">Sağlayıcı</span>
+              <select
+                value={draftProvider}
+                onChange={(e) => {
+                  setDraftProvider(e.target.value as AISettings['provider']);
+                  setDraftModel('');
+                }}
+                className="field"
+              >
+                <option value="gemini">Gemini</option>
+                <option value="openai">OpenAI</option>
+              </select>
+            </label>
+            <label className="block min-w-0">
+              <span className="field-label">API anahtarı (bu tarayıcıda saklanır)</span>
+              <input
+                value={draftKey}
+                onChange={(e) => setDraftKey(e.target.value)}
+                type="password"
+                autoComplete="off"
+                className="field"
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="field-label">Model (boşsa varsayılan)</span>
+              <input
+                value={draftModel}
+                onChange={(e) => setDraftModel(e.target.value)}
+                placeholder={DEFAULT_MODELS[draftProvider]}
+                autoCapitalize="none"
+                className="field"
+              />
+            </label>
           </div>
-          <textarea
-            value={draftFewShot}
-            onChange={(e) => setDraftFewShot(e.target.value)}
-            rows={4}
-            placeholder="Referans YÖKDİL sorularını buraya yapıştırın (AI formatı öğrenir)..."
-            className="w-full rounded-xl border border-slate-600 bg-slate-900 p-3 text-xs leading-relaxed text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={savePanel}
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
-          >
+          <label className="block">
+            <span className="field-label">Örnek YÖKDİL soruları (AI bu biçimi taklit eder)</span>
+            <textarea value={draftFewShot} onChange={(e) => setDraftFewShot(e.target.value)} rows={4} className="field" />
+          </label>
+          <button type="button" onClick={savePanel} className="btn-primary">
             Kaydet
           </button>
         </div>
       )}
 
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+        <div className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200" role="alert">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            {error}. Uygulama kırılmadan örnek (mock) YÖKDİL sorularıyla devam ediyor.
-            {!settings.apiKey && ' AI ile üretim için Ayarlar bölümünden API anahtarı girmeniz yeterli.'}
+            {settings.apiKey
+              ? `Yeni soru üretilemedi: ${error}. Mevcut sorularla devam edebilirsin.`
+              : 'AI ile soru üretmek için önce AI Ayarları bölümüne API anahtarını gir. Şimdilik örnek sorularla çalışabilirsin.'}
           </span>
         </div>
       )}
@@ -145,10 +149,10 @@ export default function ExamMode({ sentences, settings, onSaveSettings, fewShot,
         const userPick = picked[qi];
         const isAnswered = userPick !== null;
         return (
-          <div key={qi} className="rounded-2xl border border-slate-700 bg-slate-800/70 p-4">
+          <div key={qi} className="card">
             <div className="mb-2 flex items-center justify-between">
-              <span className="rounded-full bg-slate-700 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
-                {TYPE_LABELS[q.type]} · Soru {qi + 1}
+              <span className="text-xs font-semibold text-slate-400">
+                Soru {qi + 1}: {TYPE_LABELS[q.type]}
               </span>
               {isAnswered && (
                 userPick === q.answerIndex ? (
@@ -162,8 +166,8 @@ export default function ExamMode({ sentences, settings, onSaveSettings, fewShot,
                 )
               )}
             </div>
-            <p className="whitespace-pre-line text-sm leading-relaxed text-slate-100">{q.prompt}</p>
-            <div className="mt-3 grid gap-1.5 sm:grid-cols-2">
+            <p className="whitespace-pre-line break-words text-[15px] leading-relaxed text-slate-100">{q.prompt}</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {q.options.map((opt, oi) => {
                 const letter = String.fromCharCode(65 + oi);
                 let cls = 'border-slate-600 bg-slate-900/60 text-slate-200 hover:border-sky-500 hover:bg-slate-900';
@@ -183,15 +187,15 @@ export default function ExamMode({ sentences, settings, onSaveSettings, fewShot,
                         return next;
                       })
                     }
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${cls}`}
+                    className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors ${cls}`}
                   >
-                    <span className="font-bold">{letter})</span> {opt}
+                    <span className="font-bold">{letter})</span> <span className="min-w-0 break-words">{opt}</span>
                   </button>
                 );
               })}
             </div>
-            {isAnswered && (
-              <div className="mt-3 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs leading-relaxed text-sky-100">
+            {isAnswered && q.explanation && (
+              <div className="mt-3 break-words rounded-xl bg-sky-400/10 p-3 text-sm leading-relaxed text-sky-100">
                 {q.explanation}
               </div>
             )}

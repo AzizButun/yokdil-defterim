@@ -1,3 +1,71 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-slate-900 text-slate-100 antialiased;
+  }
+
+  button,
+  a,
+  label {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-sky-400/70;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-slate-700/80 bg-slate-800/60 p-4 shadow-lg shadow-slate-950/20 sm:p-5;
+  }
+
+  .btn {
+    @apply inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-sky-400 text-slate-900 hover:bg-sky-300;
+  }
+
+  .btn-ghost {
+    @apply btn border border-slate-600 bg-slate-800/60 font-medium text-slate-200 hover:border-sky-400 hover:text-sky-300;
+  }
+
+  .btn-danger {
+    @apply btn border border-red-500/50 text-red-300 hover:bg-red-500/10;
+  }
+
+  /* 16px altı yazı, iOS'ta alana dokununca sayfayı yakınlaştırır. */
+  .field {
+    @apply w-full min-w-0 rounded-xl border border-slate-600 bg-slate-900/70 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none sm:text-sm;
+  }
+
+  .field-label {
+    @apply mb-1 block text-xs font-medium text-slate-400;
+  }
+
+  .chip {
+    @apply inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors;
+  }
+
+  .chip-off {
+    @apply border-slate-600 bg-slate-900/50 text-slate-300 hover:border-slate-400;
+  }
+
+  .chip-on {
+    @apply border-sky-400 bg-sky-400/15 text-sky-100;
+  }
+
+  .empty {
+    @apply rounded-2xl border border-dashed border-slate-600 px-6 py-12 text-center text-sm text-slate-400;
+  }
+}
